@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Nowy Fistaszjo — Uploader</title>
+  <meta name="description" content="Uploaduj zdjęcie, automatyczne przycięcie 350x200, konwersja na monochromatyczne. PWA.">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#3367D6">
+  <style>
+    :root{ --bg:#fff; --fg:#111; --accent:#3367D6; --card:#f6f8fb; --muted:#666; }
+    [data-theme='dark']{ --bg:#071019; --fg:#e6eef8; --accent:#66b0ff; --card:#0f1720; --muted:#9aa6b2 }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#f0f4fb);color:var(--fg);font-family:Inter,Segoe UI,Roboto,Arial,sans-serif}
+    .wrap{max-width:980px;margin:24px auto;padding:18px}
+    header{display:flex;align-items:center;gap:16px}
+    .logo{display:flex;align-items:center;gap:12px}
+    .flag{width:96px;height:64px;overflow:hidden;position:relative}
+    .flag svg{position:absolute;top:0;left:0;width:100%;height:100%;transform-origin:50% 20%;animation:wave 2.6s ease-in-out infinite}
+    .emblem{width:58px;height:58px;border-radius:50%;display:inline-grid;place-items:center;background:linear-gradient(135deg,var(--accent),#8ac4ff);box-shadow:0 6px 18px rgba(51,103,214,0.18);position:relative;overflow:visible}
+    .emblem .glow{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 18px rgba(255,255,255,0.08),0 0 40px rgba(51,103,214,0.25);animation:glow 2.5s infinite}
+    @keyframes wave{0%{transform:translateX(-6%) rotate(0deg)}50%{transform:translateX(6%) rotate(0.8deg)}100%{transform:translateX(-6%) rotate(0deg)}}
+    @keyframes glow{0%{opacity:0.6;filter:blur(0px)}50%{opacity:1;filter:blur(3px)}100%{opacity:0.6;filter:blur(0px)}}
+    .controls{display:flex;gap:12px;align-items:center;margin-top:12px}
+    .card{background:var(--card);padding:18px;border-radius:12px;box-shadow:0 8px 30px rgba(15,23,32,0.06);}
+    .uploader{display:flex;gap:18px}
+    .upload-box{flex:1;padding:14px;border-radius:10px;border:1px dashed rgba(0,0,0,0.08);min-height:160px;display:flex;align-items:center;justify-content:center;flex-direction:column}
+    input[type=file]{display:none}
+    .btn{background:var(--accent);color:white;padding:10px 14px;border-radius:8px;border:0;cursor:pointer}
+    .muted{color:var(--muted);font-size:13px}
+    .preview{width:350px;height:200px;border-radius:6px;border:1px solid rgba(0,0,0,0.06);overflow:hidden;background:#ddd;display:flex;align-items:center;justify-content:center}
+    .preview img{width:100%;height:100%;object-fit:cover;display:block}
+    .actions{display:flex;gap:10px;margin-top:12px}
+    .download{background:linear-gradient(90deg,var(--accent),#2fa0ff);padding:10px 12px;border-radius:8px;color:white;border:0;cursor:pointer}
+    .theme-toggle{margin-left:auto}
+    footer{margin-top:20px;color:var(--muted);font-size:13px}
+    .small{font-size:13px;color:var(--muted)}
+    @media (max-width:880px){.uploader{flex-direction:column}.preview{width:100%;height:auto;aspect-ratio:350/200}}
+  </style>
+</head>
+<body>
+  <div class="wrap card" id="app">
+    <header>
+      <div class="logo">
+        <div class="flag" aria-hidden>
+          <svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+            <rect width="300" height="200" fill="#fff"/>
+            <rect y="0" width="300" height="66" fill="#ef3340"/>
+            <rect y="66" width="300" height="68" fill="#fff"/>
+            <rect y="134" width="300" height="66" fill="#ef3340"/>
+          </svg>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div class="emblem" style="position:relative">
+              <div class="glow"></div>
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="12" cy="12" r="10" fill="white" opacity="0.08"/>
+                <path d="M12 6v6l4 2" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div>
+              <h1 style="margin:0;font-size:18px">Nowy Fistaszjo — Uploader</h1>
+              <div class="muted">350×200 | monochrome | PWA-ready</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="theme-toggle">
+        <button id="toggleTheme" class="btn small">Tryb: jasny</button>
+      </div>
+    </header>
+
+    <main style="margin-top:18px">
+      <div class="uploader">
+        <div class="upload-box card" id="dropZone">
+          <div style="text-align:center">
+            <p class="muted">Przeciągnij zdjęcie tutaj lub użyj przycisku</p>
+            <button class="btn" id="chooseBtn">Wybierz zdjęcie</button>
+            <input id="fileInput" type="file" accept="image/*">
+            <p class="small" style="margin-top:8px">Po wczytaniu zdjęcie zostanie automatycznie przycięte do <strong>350×200</strong> i zamienione na monochromatyczne.</p>
+          </div>
+        </div>
+
+        <div style="min-width:360px;display:flex;flex-direction:column;gap:8px">
+          <div class="preview card" id="preview">
+            <div class="muted">Brak zdjęcia</div>
+          </div>
+          <div class="actions">
+            <button id="downloadBtn" class="download" disabled>Pobierz obraz</button>
+            <button id="saveLocal" class="btn" disabled>Zapisz lokalnie</button>
+            <button id="clearBtn" class="btn" style="background:#ef4444">Wyczyść</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:16px" class="small muted">Uwaga: aplikacja działa offline po zainstalowaniu. Zdjęcia zapisane lokalnie trzymają się w pamięci przeglądarki (localStorage).</div>
+    </main>
+
+    <footer>
+      © Nowy Fistaszjo — gotowe do instalacji jako aplikacja.
+    </footer>
+  </div>
+
+<script>
+/* Basic theme toggle */
+const root = document.documentElement;
+const app = document.getElementById('app');
+const themeBtn = document.getElementById('toggleTheme');
+let dark = false;
+themeBtn.addEventListener('click', () => {
+  dark = !dark;
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  themeBtn.textContent = dark ? 'Tryb: ciemny' : 'Tryb: jasny';
+});
+
+/* Drag & drop + file input */
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const chooseBtn = document.getElementById('chooseBtn');
+const preview = document.getElementById('preview');
+const downloadBtn = document.getElementById('downloadBtn');
+const saveLocalBtn = document.getElementById('saveLocal');
+const clearBtn = document.getElementById('clearBtn');
+
+chooseBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+['dragover','dragenter'].forEach(ev => {
+  dropZone.addEventListener(ev, e => {
+    e.preventDefault(); e.stopPropagation();
+    dropZone.style.borderColor = 'rgba(51,103,214,0.8)';
+  });
+});
+['dragleave','drop'].forEach(ev => {
+  dropZone.addEventListener(ev, e => {
+    e.preventDefault(); e.stopPropagation();
+    dropZone.style.borderColor = '';
+  });
+});
+dropZone.addEventListener('drop', e => {
+  const dt = e.dataTransfer;
+  if (dt && dt.files) handleFiles(dt.files);
+});
+
+/* Image processing: resize to 350x200 and convert to grayscale using canvas */
+function handleFiles(files){
+  if (!files || !files.length) return;
+  const f = files[0];
+  if (!f.type.startsWith('image/')) { alert('Wybierz plik graficzny.'); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      // create canvas 350x200
+      const cw = 350, ch = 200;
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+
+      // compute cover crop to fill 350x200
+      const srcRatio = img.width / img.height;
+      const dstRatio = cw / ch;
+      let sx=0, sy=0, sw=img.width, sh=img.height;
+      if (srcRatio > dstRatio) { // source wider -> cut sides
+        sh = img.height;
+        sw = Math.round(sh * dstRatio);
+        sx = Math.round((img.width - sw) / 2);
+      } else { // source taller -> cut top/bottom
+        sw = img.width;
+        sh = Math.round(sw / dstRatio);
+        sy = Math.round((img.height - sh) / 2);
+      }
+
+      // draw image to canvas cropped
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+
+      // convert to grayscale
+      const imgData = ctx.getImageData(0,0,cw,ch);
+      const data = imgData.data;
+      for (let i=0;i<data.length;i+=4){
+        const r = data[i], g = data[i+1], b = data[i+2];
+        // luminance formula
+        const v = 0.2126*r + 0.7152*g + 0.0722*b;
+        data[i]=data[i+1]=data[i+2]=v;
+      }
+      ctx.putImageData(imgData,0,0);
+
+      // show preview and enable actions
+      const dataUrl = canvas.toDataURL('image/png');
+      preview.innerHTML = '';
+      const im = document.createElement('img');
+      im.src = dataUrl;
+      im.alt = 'Uploaded image';
+      preview.appendChild(im);
+      downloadBtn.disabled = false;
+      saveLocalBtn.disabled = false;
+
+      // store current data in dataset for download/save
+      preview.dataset.img = dataUrl;
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(f);
+}
+
+/* Download button */
+downloadBtn.addEventListener('click', () => {
+  const data = preview.dataset.img;
+  if (!data) return;
+  const a = document.createElement('a');
+  a.href = data;
+  a.download = 'fistaszjo-350x200.png';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+
+/* Save to localStorage (base64) */
+saveLocalBtn.addEventListener('click', () => {
+  const data = preview.dataset.img;
+  if (!data) return;
+  try {
+    localStorage.setItem('fistaszjo_saved_image', data);
+    alert('Obraz zapisany lokalnie.');
+  } catch(e){
+    alert('Błąd: nie udało się zapisać lokalnie.');
+  }
+});
+
+/* Load saved on start */
+window.addEventListener('load', () => {
+  const saved = localStorage.getItem('fistaszjo_saved_image');
+  if (saved) {
+    const im = document.createElement('img');
+    im.src = saved;
+    im.alt = 'Saved image';
+    preview.innerHTML = '';
+    preview.appendChild(im);
+    preview.dataset.img = saved;
+    downloadBtn.disabled = false;
+    saveLocalBtn.disabled = false;
+  }
+});
+
+/* Clear */
+clearBtn.addEventListener('click', () => {
+  preview.innerHTML = '<div class="muted">Brak zdjęcia</div>';
+  preview.dataset.img = '';
+  downloadBtn.disabled = true;
+  saveLocalBtn.disabled = true;
+  localStorage.removeItem('fistaszjo_saved_image');
+});
+
+/* Service worker registration */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/service-worker.js').then(() => {
+    console.log('Service worker zarejestrowany.');
+  }).catch(err => {
+    console.warn('SW error', err);
+  });
+}
+
+/* Prompt install (A2HS) handling */
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  const btn = document.createElement('button');
+  btn.textContent = 'Zainstaluj aplikację';
+  btn.className = 'btn';
+  btn.style.marginLeft = '12px';
+  btn.onclick = async () => {
+    btn.disabled = true;
+    deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    btn.remove();
+  };
+  document.querySelector('header').appendChild(btn);
+});
+</script>
+</body>
+</html>
